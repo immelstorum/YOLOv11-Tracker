@@ -1,0 +1,31 @@
+# Основные параметры работы сервиса
+server:
+  host: "0.0.0.0"
+  port: 8000
+
+# Путь к YOLO‑модели
+model:
+  path: "./weights/yolov11n.pt"   # или custom.yaml
+  batch_size: 8
+  imgsz: 640
+
+# Трекинг
+tracker:
+  max_age: 30          # кадры без обновления → удаляем объект
+  n_init: 3           # сколько раз нужно увидеть объект, чтобы считать его найденным
+  nn_budget: 100
+
+# Сохранение данных
+storage:
+  screenshots_dir: "./data/screenshots"
+  reports_dir:    "./data/reports"
+
+# RTSP‑источники (можно дополнять динамически через API)
+cameras:
+  - id: cam01
+    url: rtsp://user:pass@192.168.1.10/stream
+  - id: cam02
+    url: rtsp://user:pass@192.168.1.11/stream
+
+# Время ожидания при потере соединения (сек)
+reconnect_interval: 5

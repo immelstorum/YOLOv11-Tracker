@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Техническое задание – Трекинг и подсчёт автомобилей (YOLOv11)</title>
+<style>
+    body {font-family: Arial, sans-serif; line-height: 1.6; margin: 20px;}
+    h1, h2, h3 {color:#333;}
+    table {border-collapse: collapse; width:100%; margin-bottom: 20px;}
+    th, td {border:1px solid #ddd; padding:8px; text-align:left;}
+    th {background:#f4f4f4;}
+    code {display:block; background:#fafafa; border:1px solid #e1e1e1; padding:10px; overflow-x:auto;}
+</style>
+</head>
+<body>
+
+<h1>Техническое задание  
+<span style="font-size:0.6em;color:#777;">(v1.0 – 14 января 2026)</span></h1>
+
+<p><strong>Проект:</strong> «Трекинг и подсчёт легковых/грузовых автомобилей (10 классов)»</p>
+
+<h2>1. Общая информация</h2>
+<table>
+<tr><th>Параметр</th><th>Значение</th></tr>
+<tr><td>Назначение</td><td>Веб‑сервис, реализующий детекцию и отслеживание транспортных средств на видео‑стримах с камер в режиме реального времени (RTSP) и из локальных видеофайлов.</td></tr>
+<tr><td>Технологии</td><td>Docker, Python 3.12+, FastAPI + Uvicorn (async), OpenCV, YOLOv11 (Ultralytics).</td></tr>
+<tr><td>Целевые клиенты</td><td>Системы мониторинга дорог, парковок, складов, транспортных депо и др.</td></tr>
+<tr><td>Версия ТЗ</td><td>v1.0 (дата: 14 января 2026)</td></tr>
+</table>
+
+<h2>2. Цели и задачи</h2>
+<ul>
+<li>Детекция всех автомобилей из 10 классов с использованием модели YOLOv11.</li>
+<li>Трекинг объектов в пределах одного кадра и на нескольких последовательных кадрах.</li>
+<li>Экспорт снимков каждого обнаруженного объекта.</li>
+<li>Генерация отчёта (JSON/CSV) с подсчётом количества объектов по каждому классу, временем появления, координатами bounding‑box и ссылками на скриншоты.</li>
+<li>Подготовка отдельного скрипта для сбора обучающего датасета из видео: разрезание кадров, извлечение аннотаций и хранение в формате YOLO.</li>
+</ul>
+
+<h2>3. Функциональные требования</h2>
+<table>
+<tr><th>#</th><th>Требование</th><th>Описание</th><th>Приоритет</th></tr>
+<tr><td>F1</td><td>Веб‑интерфейс</td><td>REST API, отдающий результаты детекции/трекинга в JSON и возможность скачивания скриншотов.</td><td>Высокий</td></tr>
+<tr><td>F2</td><td>Поддержка RTSP</td><td>Асинхронный поток данных с 1–10 камер (расширяемый).</td><td>Высокий</td></tr>
+<tr><td>F3</td><td>Поток из файла</td><td>Обработка локального видеофайла (MP4, AVI) в режиме «пост‑процессинга».</td><td>Средний</td></tr>
+<tr><td>F4</td><td>Модель YOLOv11</td><td>Подключение предобученной модели с 10 классами. Возможность подмены модели через конфиг.</td><td>Высокий</td></tr>
+<tr><td>F5</td><td>Трекинг</td><td>Реализация простого трекинга (например, DeepSORT) для отслеживания ID объектов на протяжении нескольких кадров.</td><td>Средний</td></tr>
+<tr><td>F6</td><td>Скриншоты</td><td>Сохранять изображения с bounding‑box и меткой класса в директорию <code>/screenshots/{camera_id}/{frame_number}_{object_id}.jpg</code>.</td><td>Высокий</td></tr>
+<tr><td>F7</td><td>Отчёт</td><td>Формировать файл <code>report_{timestamp}.json</code>/<code>.csv</code> со следующими полями: <code>class, count, first_seen, last_seen, avg_position, screenshots_list</code>.</td><td>Средний</td></tr>
+<tr><td>F8</td><td>Docker‑образ</td><td>Dockerfile с Python, OpenCV, YOLOv11 и необходимыми библиотеками. Возможность сборки в dev/production режимах.</td><td>Высокий</td></tr>
+<tr><td>F9</td><td>Конфигурация</td><td>Файл <code>config.yaml</code> (или <code>.env</code>) для указания: список RTSP‑URL, путь к видеофайлам, порты API, путь сохранения данных, параметры трекинга.</td><td>Средний</td></tr>
+<tr><td>F10</td><td>Подготовка датасета</td><td>Скрипт <code>prepare_dataset.py</code>: принимает папку с видео/фреймами, генерирует аннотации YOLO (<code>* .txt</code>), сохраняет в структуру <code>images/labels/</code>.</td><td>Средний</td></tr>
+</table>
+
+<h2>4. Нефункциональные требования</h2>
+<table>
+<tr><th>#</th><th>Требование</th><th>Описание</th></tr>
+<tr><td>Nf1</td><td>Производительность</td><td>Минимум 5 fps на одной камере (на GPU), 15 fps при 3 камерах, 30 fps – в тестовой среде.</td></tr>
+<tr><td>Nf2</td><td>Память</td><td>Запуск сервиса не превышает 4 ГБ RAM (CPU‑версия) / 8 ГБ RAM (GPU‑версия).</td></tr>
+<tr><td>Nf3</td><td>Надёжность</td><td>При потере соединения с RTSP – попытка переподключения каждые 5 сек.</td></tr>
+<tr><td>Nf4</td><td>Логи</td><td>Логирование в формате JSON, уровни DEBUG/INFO/WARN/ERROR, ротация логов по дате.</td></tr>
+<tr><td>Nf5</td><td>Безопасность</td><td>Ограничение доступа к API через HTTP‑Basic или токен (необязательно).</td></tr>
+<tr><td>Nf6</td><td>Документация</td><td>Swagger UI auto‑generated from FastAPI.</td></tr>
+</table>
+
+<h2>5. Архитектура</h2>
+<pre style="background:#fafafa;border:1px solid #e1e1e1;padding:10px;">
+Docker Container
+ ├─ FastAPI App (async)  <── RTSP / Video Stream
+ │    ├─ YOLOv11 Inference
+ │    ├─ DeepSORT Tracker
+ │    └─ Storage Layer (Screenshots, Report)
+</pre>
+
+<h2>6. API</h2>
+<table>
+<tr><th>Метод</th><th>Путь</th><th>Описание</th><th>Пример запроса</th><th>Ответ</th></tr>
+<tr><td>POST</td><td>/process</td><td>Запуск обработки видео/стрима (id‑cam, source)</td><td>{ "camera_id":"cam01","source":"rtsp://...","mode":"stream" }</td><td>202 Accepted</td></tr>
+<tr><td>GET</td><td>/report/{camera_id}</td><td>Получить последний отчёт по камере</td><td>-</td><td>JSON с подсчётом</td></tr>
+<tr><td>GET</td><td>/screenshots/{camera_id}/{frame}_{object}.jpg</td><td>Скачать скриншот</td><td>-</td><td>JPEG</td></tr>
+</table>
+
+<h2>7. Dockerfile (пример)</h2>
+<code>
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ffmpeg libsm6 libxext6 && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+</code>
+
+<h2>8. Скрипт подготовки датасета</h2>
+<pre style="background:#fafafa;border:1px solid #e1e1e1;padding:10px;">
+python prepare_dataset.py --input_dir /videos/ --output_dir /dataset/
+</pre>
+<p>Проходит по каждому видео, извлекает кадры с частотой 1 fps, запускает YOLOv11 и сохраняет изображения + аннотации в формате YOLO.</p>
+
+<h2>9. Тестирование</h2>
+<ul>
+<li><strong>Unit:</strong> функции загрузки модели, предсказания, трекинга.</li>
+<li><strong>Integration:</strong> RTSP‑поток → inference → API → отчёт.</li>
+<li><strong>Load:</strong> 10 потоков RTSP (5 fps каждый) – проверка CPU/GPU нагрузки.</li>
+<li><strong>Smoke:</strong> Запуск контейнера, вызов /process, получение отчёта.</li>
+</ul>
+
+<h2>10. План работ</h2>
+<table>
+<tr><th>Этап</th><th>Описание</th><th>Срок</th></tr>
+<tr><td>1</td><td>Сбор требований и CI/CD pipeline</td><td>1 неделя</td></tr>
+<tr><td>2</td><td>Реализация core‑логики (FastAPI + YOLOv11)</td><td>2 недели</td></tr>
+<tr><td>3</td><td>Добавление трекинга, скриншотов и отчёта</td><td>1 неделя</td></tr>
+<tr><td>4</td><td>Docker‑образ &amp; деплой в dev‑окружение</td><td>0.5 недели</td></tr>
+<tr><td>5</td><td>Подготовка датасет‑скрипта</td><td>0.5 недели</td></tr>
+<tr><td>6</td><td>Тестирование + оптимизация</td><td>1 неделя</td></tr>
+<tr><td>7</td><td>Документация и релиз</td><td>0.5 недели</td></tr>
+</table>
+
+<h2>11. Ожидаемые результаты</h2>
+<ul>
+<li>Рабочий сервис, который можно запустить в Docker‑контейнере: <code>docker run -p8000:8000 myorg/vehicle-tracker:latest</code></li>
+<li>API позволяет подключать любое количество RTSP‑источников и получать детектированные объекты в реальном времени.</li>
+<li>Для каждого объекта создаются скриншоты, а также формируется отчёт с подсчётом по классам.</li>
+<li>Скрипт <code>prepare_dataset.py</code> генерирует готовый датасет для дальнейшего обучения модели.</li>
+</ul>
+
+<p><strong>Ответственный:</strong> Команда разработки (backend + DevOps).  
+<strong>Контроль качества:</strong> Менеджер проекта / QA.</p>
+
+</body>
+</html>
